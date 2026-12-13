@@ -5,7 +5,14 @@ from typing import Literal
 import numpy as np
 from pydantic import AliasChoices, Field
 
-from ramappy.core.pipeline import ParamsAcceptRoIX, SingleModelParamsValidator, StepClass, StepParams, pipeline_step
+from ramappy.core.pipeline import (
+    ParamsAcceptRoIX,
+    PipelineResourceSpec,
+    SingleModelParamsValidator,
+    StepClass,
+    StepParams,
+    pipeline_step,
+)
 from ramappy.core.spectral_map import SpectralMap
 from ramappy.core.spectrum import Spectrum
 
@@ -54,6 +61,7 @@ class StepSubtractSpectraParams(StepParams):
     params_validator=SingleModelParamsValidator(StepSubtractSpectraParams),
     friendly_name="Subtract Spectra",
     step_category=StepClass.UTILITY,
+    required_resources=(PipelineResourceSpec("ref_spectra", "spectrum", required=True),),
     modifies_data=True,
 )
 def subtract_spectra(spectral_map: SpectralMap, *, ref_spectra: str):
@@ -234,6 +242,10 @@ def _spectrum_to_vector(spectrum: Spectrum, *, expected_len: int) -> np.ndarray:
     params_validator=SingleModelParamsValidator(StepSubtractScaledSpectrumParams),
     friendly_name="Subtract Scaled Spectrum",
     step_category=StepClass.PROCESSING,
+    required_resources=(
+        PipelineResourceSpec("abundance_image_id", "image", required=True),
+        PipelineResourceSpec("spectrum_id", "spectrum"),
+    ),
 )
 def subtract_scaled_spectrum(
     spectral_map: SpectralMap,

@@ -14,6 +14,8 @@ from ramappy.core.pipeline import (
     ParamsAcceptMask,
     ParamsAcceptRoIX,
     ParamsSetResultId,
+    PipelineGeneratedResourceSpec,
+    PipelineResourceSpec,
     SingleModelParamsValidator,
     StepClass,
     StepParams,
@@ -46,6 +48,11 @@ class StepSpectralFittingParams(StepParams, ParamsAcceptMask, ParamsAcceptRoIX, 
     params_validator=SingleModelParamsValidator(StepSpectralFittingParams),
     friendly_name="Spectral Fitting",
     step_category=StepClass.ANALYSIS,
+    required_resources=(
+        PipelineResourceSpec("ref_spectra", "spectrum", required=True),
+        PipelineResourceSpec("mask", "mask"),
+    ),
+    generates_resources=(PipelineGeneratedResourceSpec("image", "Spectral Fitting Image"),),
 )
 def spectral_fitting(
     spectral_map: SpectralMap | Spectrum,

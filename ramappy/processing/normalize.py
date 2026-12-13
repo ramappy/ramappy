@@ -15,6 +15,7 @@ from ramappy.core.pipeline import (
     ParamsAcceptMask,
     ParamsAcceptRoIX,
     ParamsSeparateRegions,
+    PipelineResourceSpec,
     SingleModelParamsValidator,
     StepClass,
     StepParams,
@@ -241,6 +242,7 @@ class StepNormalizeParams(StepParams, ParamsAcceptMask, ParamsAcceptRoIX, Params
     friendly_name="Normalize",
     step_category=StepClass.PROCESSING,
     supports_preview=True,
+    required_resources=(PipelineResourceSpec("mask", "mask"),),
 )
 def normalize_intensities(
     spectral_map: SpectralMap | Spectrum,

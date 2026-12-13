@@ -17,6 +17,7 @@ from ramappy.core.pipeline import (
     ParamsAcceptRoIX,
     ParamsParallelProcessing,
     ParamsSeparateRegions,
+    PipelineResourceSpec,
     StepClass,
     StepParams,
     UnionParamsValidator,
@@ -132,6 +133,7 @@ class StepCorrectBaselineParamsPoly(StepCorrectBaselineParams):
     step_category=StepClass.PROCESSING,
     supports_preview=True,
     show_difference="baseline",
+    required_resources=(PipelineResourceSpec("mask", "mask"),),
 )
 def correct_baseline(
     spectral_map: SpectralMap | Spectrum,

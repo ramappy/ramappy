@@ -8,6 +8,8 @@ from ramappy.core.images2d import DataRules, Image2D, Image2DRenderer, VizRules
 from ramappy.core.pipeline import (
     ParamsOutputFile,
     ParamsSetResultId,
+    PipelineGeneratedResourceSpec,
+    PipelineResourceSpec,
     SingleModelParamsValidator,
     StepClass,
     StepParams,
@@ -38,6 +40,7 @@ class IntensityImageParams(StepParams, ParamsSetResultId):
     params_validator=SingleModelParamsValidator(IntensityImageParams),
     friendly_name="Spectral Projection Image",
     step_category=StepClass.VISUALIZATION,
+    generates_resources=(PipelineGeneratedResourceSpec("image", "Spectral Projection Image"),),
 )
 def intensity_image(
     spectral_map: SpectralMap,
@@ -106,6 +109,11 @@ class StepEditImageParams(StepParams):
     params_validator=SingleModelParamsValidator(StepEditImageParams),
     friendly_name="Edit Image",
     step_category=StepClass.VISUALIZATION,
+    required_resources=(
+        PipelineResourceSpec("image_id", "image"),
+        PipelineResourceSpec("group_id", "image"),
+    ),
+    generates_resources=(PipelineGeneratedResourceSpec("image", "Edited Image"),),
 )
 def edit_image(
     spectral_map: SpectralMap,
@@ -223,6 +231,7 @@ class StepDeleteImageParams(StepParams):
     params_validator=SingleModelParamsValidator(StepDeleteImageParams),
     friendly_name="Delete Image",
     step_category=StepClass.UTILITY,
+    required_resources=(PipelineResourceSpec("image_id", "image", required=True),),
 )
 def delete_image(spectral_map: SpectralMap, image_id: str):
     """Delete an image from the spectral map by its identifier.
@@ -249,6 +258,7 @@ class StepDeleteImagesGroupParams(StepParams):
     params_validator=SingleModelParamsValidator(StepDeleteImagesGroupParams),
     friendly_name="Delete Image Group",
     step_category=StepClass.UTILITY,
+    required_resources=(PipelineResourceSpec("group_id", "image", required=True),),
 )
 def delete_images_group(spectral_map: SpectralMap, group_id: str):
     """Delete an image group from the spectral map by its identifier.
@@ -275,6 +285,7 @@ class StepExportImageParams(StepParams, ParamsOutputFile):
     params_validator=SingleModelParamsValidator(StepExportImageParams),
     friendly_name="Export Image",
     step_category=StepClass.UTILITY,
+    required_resources=(PipelineResourceSpec("image_id", "image", required=True),),
 )
 def export_image(spectral_map: SpectralMap, image_id: str, out_file: str):
     """Render and export a single image to a PNG file.
@@ -328,6 +339,13 @@ class StepExportCompositeImageParams(StepParams, ParamsOutputFile):
     params_validator=SingleModelParamsValidator(StepExportCompositeImageParams),
     friendly_name="Export Composite Image",
     step_category=StepClass.UTILITY,
+    required_resources=(
+        PipelineResourceSpec("images", "image", multiple=True),
+        PipelineResourceSpec("images_groups", "image", multiple=True),
+        PipelineResourceSpec("masks", "mask", multiple=True),
+        PipelineResourceSpec("masks_groups", "mask", multiple=True),
+        PipelineResourceSpec("exclude_masks", "mask", multiple=True),
+    ),
 )
 def export_composite_image(
     spectral_map: SpectralMap,
@@ -409,6 +427,12 @@ class RGBImageParams(StepParams, ParamsSetResultId):
     params_validator=SingleModelParamsValidator(RGBImageParams),
     friendly_name="RGB Composite Image",
     step_category=StepClass.VISUALIZATION,
+    required_resources=(
+        PipelineResourceSpec("r_id", "image"),
+        PipelineResourceSpec("g_id", "image"),
+        PipelineResourceSpec("b_id", "image"),
+    ),
+    generates_resources=(PipelineGeneratedResourceSpec("image", "RGB Composite Image"),),
 )
 def rgb_image(
     spectral_map: SpectralMap,

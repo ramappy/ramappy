@@ -13,6 +13,8 @@ from ramappy.core.pipeline import (
     ParamsAcceptMask,
     ParamsAcceptRoIX,
     ParamsParallelProcessing,
+    PipelineGeneratedResourceSpec,
+    PipelineResourceSpec,
     SingleModelParamsValidator,
     StepClass,
     StepParams,
@@ -112,6 +114,8 @@ class StepDespikeParams(StepParams, ParamsAcceptMask, ParamsAcceptRoIX, ParamsPa
     friendly_name="Detect and remove spikes",
     step_category=StepClass.PROCESSING,
     modifies_data=lambda params: params.correct_spikes,  # type: ignore
+    required_resources=(PipelineResourceSpec("mask", "mask"),),
+    generates_resources=(PipelineGeneratedResourceSpec("mask", "Spikes Mask", id_pattern="spikes"),),
 )
 def despike(
     spectral_map: SpectralMap,

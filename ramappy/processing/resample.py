@@ -13,6 +13,7 @@ from ramappy import const
 from ramappy.core import SpectralMap, Spectrum
 from ramappy.core.pipeline import (
     ParamsAcceptRoIX,
+    PipelineResourceSpec,
     SingleModelParamsValidator,
     StepClass,
     StepParams,
@@ -58,6 +59,7 @@ class StepResampleParams(StepParams, ParamsAcceptRoIX):
     friendly_name="Resample",
     step_category=StepClass.PROCESSING,
     modifies_spectral_axis=True,
+    required_resources=(PipelineResourceSpec("ref_spectrum_id", "spectrum"),),
 )
 def resample(
     spectral_map: SpectralMap | Spectrum,

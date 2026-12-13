@@ -15,6 +15,8 @@ from ramappy.core.pipeline import (
     ParamsAcceptMask,
     ParamsAcceptRoIX,
     ParamsSetResultId,
+    PipelineGeneratedResourceSpec,
+    PipelineResourceSpec,
     SingleModelParamsValidator,
     StepClass,
     StepParams,
@@ -47,6 +49,22 @@ class StepPrincipalComponentsParams(StepParams, ParamsAcceptMask, ParamsAcceptRo
     params_validator=SingleModelParamsValidator(StepPrincipalComponentsParams),
     friendly_name="PCA",
     step_category=StepClass.ANALYSIS,
+    required_resources=(PipelineResourceSpec("mask", "mask"),),
+    generates_resources=(
+        PipelineGeneratedResourceSpec(
+            "image",
+            "PCA Images",
+            multiple=True,
+            id_pattern="{res_id}_{index}",
+            count_param="pca_n_components",
+        ),
+        PipelineGeneratedResourceSpec(
+            "image",
+            "PCA Residual Image",
+            id_pattern="{res_id}_residuals",
+            condition_param="compute_residuals",
+        ),
+    ),
 )
 def principal_components(
     spectral_map: SpectralMap,

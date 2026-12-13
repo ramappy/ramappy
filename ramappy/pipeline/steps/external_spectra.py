@@ -8,7 +8,15 @@ from pydantic import Field, FilePath
 from pydantic_extra_types.color import Color
 
 from ramappy.core.images2d.rules import ColorType
-from ramappy.core.pipeline import ParamsSetResultId, SingleModelParamsValidator, StepClass, StepParams, pipeline_step
+from ramappy.core.pipeline import (
+    ParamsSetResultId,
+    PipelineGeneratedResourceSpec,
+    PipelineResourceSpec,
+    SingleModelParamsValidator,
+    StepClass,
+    StepParams,
+    pipeline_step,
+)
 from ramappy.core.spectral_map import SpectralMap
 from ramappy.io.core import InputFormatRegistry
 
@@ -34,6 +42,8 @@ class InputConfigParams(StepParams, ParamsSetResultId):
     params_validator=SingleModelParamsValidator(InputConfigParams),
     friendly_name="Add External Spectrum",
     step_category=StepClass.UTILITY,
+    required_resources=(PipelineResourceSpec("file_path", "file", required=True),),
+    generates_resources=(PipelineGeneratedResourceSpec("spectrum", "External Spectrum"),),
 )
 def add_spectrum(
     spectral_map: SpectralMap,
@@ -112,6 +122,7 @@ class StepDeleteExternalSpectrumParams(StepParams):
     params_validator=SingleModelParamsValidator(StepDeleteExternalSpectrumParams),
     friendly_name="Delete External Spectrum",
     step_category=StepClass.UTILITY,
+    required_resources=(PipelineResourceSpec("sp_id", "spectrum", required=True),),
 )
 def delete_external_spectrum(spectral_map: SpectralMap, sp_id: str):
     """Remove an external spectrum from the spectral map.
@@ -141,6 +152,7 @@ class StepColorExternalSpectrumParams(StepParams):
     params_validator=SingleModelParamsValidator(StepColorExternalSpectrumParams),
     friendly_name="Set Color for External Spectrum",
     step_category=StepClass.UTILITY,
+    required_resources=(PipelineResourceSpec("sp_id", "spectrum", required=True),),
 )
 def color_external_spectrum(spectral_map: SpectralMap, sp_id: str, color: ColorType | None):
     """Assign a colour to an external spectrum in the spectral map.

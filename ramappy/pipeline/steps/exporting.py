@@ -10,6 +10,7 @@ from ramappy.core import SpectralMap, Spectrum
 from ramappy.core.pipeline import (
     ParamsAcceptMask,
     ParamsOutputFile,
+    PipelineResourceSpec,
     SingleModelParamsValidator,
     StepClass,
     StepParams,
@@ -63,6 +64,7 @@ def _export_spectrum(
     out_file: str | None = None,
     transpose: bool = False,
 ) -> pl.DataFrame | None:
+    """Export the aggregated spectrum of a mask to a file."""
     metadata = additional_info or {}
     sp: Spectrum | None = None
     if mask is None or mask in spectral_map.masks:
@@ -108,12 +110,14 @@ class StepExportListSpectraImageGroupParams(StepParams, ParamsOutputFile):
     params_validator=SingleModelParamsValidator(StepExportListSpectraImageGroupParams),
     friendly_name="Export Spectra from Image Group",
     step_category=StepClass.UTILITY,
+    required_resources=(PipelineResourceSpec("group_id", "image", required=True),),
 )
 def _export_spectra_from_image_group(
     spectral_map: SpectralMap,
     group_id: str,
     out_file: Path | str | None = None,
 ):
+    """Export the spectra of all the images of an image group (e.g. PCA or MCR components) to one file."""
     out_file = out_file or f"{spectral_map.name}_{group_id}_spectra.csv"
     if group_id not in spectral_map.images_group:
         raise KeyError(f"Group {group_id} not found in images group.")
@@ -139,12 +143,14 @@ class StepExportListSpectraMaskGroupParams(StepParams, ParamsOutputFile):
     params_validator=SingleModelParamsValidator(StepExportListSpectraMaskGroupParams),
     friendly_name="Export Spectra from Mask Group",
     step_category=StepClass.UTILITY,
+    required_resources=(PipelineResourceSpec("group_id", "mask", required=True),),
 )
 def _export_spectra_from_mask_group(
     spectral_map: SpectralMap,
     group_id: str,
     out_file: Path | str | None = None,
 ):
+    """Export the mean spectra of all the masks of a mask group (e.g. clusters) to one file."""
     out_file = out_file or f"{spectral_map.name}_{group_id}_spectra.csv"
     if group_id not in spectral_map.masks_group:
         raise KeyError(f"Group {group_id} not found in masks group.")
@@ -191,6 +197,7 @@ class StepExportSpectraParams(StepParams, ParamsOutputFile):
 def _export_spectra(
     spectral_map: SpectralMap, format_name: str, out_file: str | None, format_params: IOParams | dict | None
 ):
+    """Export the whole dataset in a registered output format (e.g. zarr, matlab)."""
     export_spectra(spectral_map, out_file=out_file, format_name=format_name, format_params=format_params)
 
 
@@ -214,6 +221,7 @@ class StepExportGroupedSpectraParams(StepParams):
     step_category=StepClass.UTILITY,
 )
 def _export_grouped_spectra(spectral_map: SpectralMap, group_key: str, format_name: str, out_path: str):
+    """Export the spectra of an image or mask group, one file per spectrum, into a folder."""
     sp = []
     if group_key in spectral_map.images_group:
         for img_key in spectral_map.get_images_group(group_key).elem_ids or []:

@@ -13,6 +13,7 @@ from ramappy.core.pipeline import (
     ParamsAcceptMask,
     ParamsAcceptRoIX,
     ParamsSeparateRegions,
+    PipelineResourceSpec,
     StepClass,
     StepParams,
     UnionParamsValidator,
@@ -67,6 +68,7 @@ class StepSmoothSpectrumParamsSavGol(StepSmoothSpectrumParams):
     friendly_name="Smooth Spectral",
     step_category=StepClass.PROCESSING,
     supports_preview=True,
+    required_resources=(PipelineResourceSpec("mask", "mask"),),
 )
 def smooth_spectral(
     spectral_map: SpectralMap | Spectrum,

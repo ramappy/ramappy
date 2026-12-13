@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import string
 from collections import defaultdict
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import asdict, dataclass
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, ClassVar, Literal, Protocol
@@ -11,6 +12,7 @@ import numpy as np
 import numpy.typing as npt
 import yaml
 from pydantic import (
+    AliasChoices,
     BaseModel,
     ConfigDict,
     Field,
@@ -212,7 +214,7 @@ class ParamsParallelProcessing(BaseModel):
 class StepParams(BaseModel):
     """Base class for step parameters. All step parameter models should inherit from this class."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True, populate_by_name=True)
 
 
 class StepClass(StrEnum):
@@ -224,6 +226,85 @@ class StepClass(StrEnum):
     UTILITY = "utility"
     EXPORT = "export"
     IO = "io"
+
+
+@dataclass(frozen=True)
+class PipelineResourceSpec:
+    """A step parameter that references a project resource or an external file.
+
+    Attributes:
+        key: Name of the step parameter holding the reference.
+        type: Kind of resource referenced (project ``mask``/``image``/``spectrum``, or an
+            external ``file``/``model`` that must be provided before running).
+        multiple: The parameter holds a list of references.
+        required: The step cannot run without this reference.
+    """
+
+    key: str
+    type: Literal["mask", "image", "spectrum", "file", "model"]
+    multiple: bool = False
+    required: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class PipelineGeneratedResourceSpec:
+    """A project resource that a pipeline step may generate.
+
+    Attributes:
+        type: Kind of project resource created.
+        default_name: Human readable label for the resource.
+        multiple: The step creates several resources of this kind.
+        id_param: Step parameter holding the resource id, when ``id_pattern`` is not set.
+        id_pattern: :meth:`str.format` template of the generated ids (see :meth:`expected_ids`).
+        count_param: Step parameter holding how many resources are created (``{index}`` range).
+        condition_param: Boolean step parameter that must be truthy for the resource to be created.
+    """
+
+    type: Literal["mask", "image", "spectrum"]
+    default_name: str
+    multiple: bool = False
+    id_param: str = "res_id"
+    id_pattern: str | None = None
+    count_param: str | None = None
+    condition_param: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    def is_active(self, params: Mapping[str, Any]) -> bool:
+        """Whether the step generates this resource with the given parameters."""
+        return not self.condition_param or bool(params.get(self.condition_param))
+
+    def expected_ids(self, params: Mapping[str, Any]) -> list[str] | None:
+        """Identifiers this resource gets for the given step parameters.
+
+        ``id_pattern`` is a :meth:`str.format` template over the step parameters, plus
+        ``index`` (``0 .. params[count_param] - 1``) for resources generated several times.
+        Without a pattern, the identifier is the ``id_param`` parameter.
+
+        Returns ``[]`` when the resource is not generated (``condition_param`` is falsy), and
+        ``None`` when the identifiers cannot be predicted from the parameters alone (e.g. an
+        auto-generated id or a count decided at run time).
+        """
+        if not self.is_active(params):
+            return []
+        if self.id_pattern is None:
+            resource_id = params.get(self.id_param)
+            return None if resource_id is None else [str(resource_id)]
+
+        fields = {name for _, name, _, _ in string.Formatter().parse(self.id_pattern) if name}
+        values = {name: params.get(name) for name in fields - {"index"}}
+        if any(value is None for value in values.values()):
+            return None
+        if "index" not in fields:
+            return [self.id_pattern.format(**values)]
+        count = params.get(self.count_param) if self.count_param else None
+        if not isinstance(count, int) or isinstance(count, bool):
+            return None
+        return [self.id_pattern.format(**values, index=index) for index in range(count)]
 
 
 class ParamsValidator(Protocol):
@@ -300,6 +381,12 @@ class PipelineStep:
 
     step_category: StepClass
     """Category of the step (e.g., processing, analysis, visualization)."""
+
+    required_resources: tuple[PipelineResourceSpec, ...] = ()
+    """Project resources or external files consumed by the step."""
+
+    generates_resources: tuple[PipelineGeneratedResourceSpec, ...] = ()
+    """Project resources that the step may create."""
 
     # interactive_only: bool
     modifies_data: Callable[[StepParams], bool] | bool | None = None
@@ -422,6 +509,8 @@ class PipelineStepRegistry:
         func: Callable,
         supports_preview: bool = False,
         step_category: StepClass,
+        required_resources: tuple[PipelineResourceSpec, ...] | list[PipelineResourceSpec] = (),
+        generates_resources: tuple[PipelineGeneratedResourceSpec, ...] | list[PipelineGeneratedResourceSpec] = (),
         modifies_data: Callable[[StepParams], bool] | bool | None = None,
         modifies_spectral_axis: Callable[[StepParams], bool] | bool = False,
         modifies_images: bool = False,
@@ -435,6 +524,8 @@ class PipelineStepRegistry:
             func=func,
             supports_preview=supports_preview,
             step_category=step_category,
+            required_resources=tuple(required_resources),
+            generates_resources=tuple(generates_resources),
             modifies_data=modifies_data,
             modifies_spectral_axis=modifies_spectral_axis,
             modifies_images=modifies_images,
@@ -460,6 +551,8 @@ def pipeline_step(
     friendly_name: str | None = None,
     supports_preview: bool = False,
     step_category: StepClass,
+    required_resources: tuple[PipelineResourceSpec, ...] | list[PipelineResourceSpec] = (),
+    generates_resources: tuple[PipelineGeneratedResourceSpec, ...] | list[PipelineGeneratedResourceSpec] = (),
     modifies_data: Callable[[StepParams], bool] | bool | None = None,
     modifies_spectral_axis: Callable[[StepParams], bool] | bool = False,
     modifies_images: bool = False,
@@ -500,6 +593,8 @@ def pipeline_step(
             func=func,
             supports_preview=supports_preview,
             step_category=step_category,
+            required_resources=required_resources,
+            generates_resources=generates_resources,
             modifies_data=modifies_data,
             modifies_spectral_axis=modifies_spectral_axis,
             modifies_images=modifies_images,
@@ -548,8 +643,14 @@ class HistoryInput(TypedDict):
 
 
 class HistoryLog(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
     input: HistoryInput | None = None
-    steps: list[ProcessingStepConfig | dict[str, Any]] = Field(default_factory=list)
+    steps: list[ProcessingStepConfig | dict[str, Any]] = Field(
+        default_factory=list,
+        validation_alias=AliasChoices("pipeline", "steps"),
+        serialization_alias="pipeline",
+    )
 
     def set_input_config(self, input_format: str | None = None, input_config: dict[str, Any] | BaseModel | None = None):
         self.input = HistoryInput(format_name=input_format, format_params=input_config)
@@ -578,8 +679,8 @@ class HistoryLog(BaseModel):
 
     def gen_pipeline(self, format_name: Literal["dict", "json", "yaml"] = "dict") -> dict | str:
         if format_name == "json":
-            return self.model_dump_json()
-        pipeline = self.model_dump(mode="json")
+            return self.model_dump_json(indent=2, by_alias=True)
+        pipeline = self.model_dump(mode="json", by_alias=True)
         if format_name == "yaml":
             return yaml.safe_dump(pipeline, allow_unicode=True, default_flow_style=False)
         return pipeline

@@ -15,6 +15,8 @@ from ramappy.core import SpectralMap
 from ramappy.core.pipeline import (
     ParamsAcceptMask,
     ParamsAcceptRoIX,
+    PipelineGeneratedResourceSpec,
+    PipelineResourceSpec,
     SingleModelParamsValidator,
     StepClass,
     StepParams,
@@ -69,6 +71,11 @@ class StepCellSegmentationParams(StepParams, ParamsAcceptMask, ParamsAcceptRoIX)
     params_validator=SingleModelParamsValidator(StepCellSegmentationParams),
     friendly_name="Identify Substrate",
     step_category=StepClass.ANALYSIS,
+    required_resources=(PipelineResourceSpec("mask", "mask"),),
+    generates_resources=(
+        PipelineGeneratedResourceSpec("mask", "Substrate Mask", id_pattern="substrate"),
+        PipelineGeneratedResourceSpec("mask", "Foreground Mask", id_pattern="foreground"),
+    ),
 )
 def substrate_extraction(
     spectral_map: SpectralMap,

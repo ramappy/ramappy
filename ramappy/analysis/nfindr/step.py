@@ -18,6 +18,8 @@ from ramappy.core.pipeline import (
     ParamsAcceptMask,
     ParamsAcceptRoIX,
     ParamsSetResultId,
+    PipelineGeneratedResourceSpec,
+    PipelineResourceSpec,
     SingleModelParamsValidator,
     StepClass,
     StepParams,
@@ -50,6 +52,24 @@ class StepNFINDRParams(StepParams, ParamsAcceptMask, ParamsAcceptRoIX, ParamsSet
     params_validator=SingleModelParamsValidator(StepNFINDRParams),
     friendly_name="N-FINDR",
     step_category=StepClass.ANALYSIS,
+    required_resources=(PipelineResourceSpec("mask", "mask"),),
+    generates_resources=(
+        PipelineGeneratedResourceSpec(
+            "image",
+            "N-FINDR Images",
+            multiple=True,
+            id_pattern="{res_id}_{index}",
+            count_param="n_endmembers",
+        ),
+        PipelineGeneratedResourceSpec(
+            "mask",
+            "N-FINDR Endmember Masks",
+            multiple=True,
+            id_pattern="{res_id}_mask_{index}",
+            count_param="n_endmembers",
+            condition_param="gen_endmember_masks",
+        ),
+    ),
 )
 def nfindr(
     spectral_map: SpectralMap,

@@ -2,7 +2,14 @@ from __future__ import annotations
 
 import matplotlib.pyplot as plt
 
-from ramappy.core.pipeline import ParamsOutputFile, SingleModelParamsValidator, StepClass, StepParams, pipeline_step
+from ramappy.core.pipeline import (
+    ParamsOutputFile,
+    PipelineResourceSpec,
+    SingleModelParamsValidator,
+    StepClass,
+    StepParams,
+    pipeline_step,
+)
 from ramappy.core.spectral_map import SpectralMap
 from ramappy.core.spectrum import Spectrum
 
@@ -75,6 +82,10 @@ class StepPlotGroupSpectraParams(StepParams, ParamsOutputFile):
     params_validator=SingleModelParamsValidator(StepPlotGroupSpectraParams),
     friendly_name="Plot Group Spectra",
     step_category=StepClass.VISUALIZATION,
+    required_resources=(
+        PipelineResourceSpec("image_group_id", "image"),
+        PipelineResourceSpec("mask_group_id", "mask"),
+    ),
 )
 def plot_group_spectra(
     spectral_map: SpectralMap,

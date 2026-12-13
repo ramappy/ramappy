@@ -12,6 +12,8 @@ from ramappy.core.pipeline import (
     ParamsAcceptRoIX,
     ParamsOutputFile,
     ParamsSetResultId,
+    PipelineGeneratedResourceSpec,
+    PipelineResourceSpec,
     SingleModelParamsValidator,
     StepClass,
     StepParams,
@@ -33,6 +35,7 @@ class StepDeleteMaskParams(StepParams):
     params_validator=SingleModelParamsValidator(StepDeleteMaskParams),
     friendly_name="Delete Mask",
     step_category=StepClass.UTILITY,
+    required_resources=(PipelineResourceSpec("mask_id", "mask", required=True),),
 )
 def delete_mask(spectral_map: SpectralMap, mask_id: str):
     """Delete a mask from the spectral map by its identifier.
@@ -59,6 +62,7 @@ class StepDeleteMasksGroupParams(StepParams):
     params_validator=SingleModelParamsValidator(StepDeleteMasksGroupParams),
     friendly_name="Delete Mask Group",
     step_category=StepClass.UTILITY,
+    required_resources=(PipelineResourceSpec("group_id", "mask", required=True),),
 )
 def delete_masks_group(spectral_map: SpectralMap, group_id: str):
     """Delete a mask group from the spectral map by its identifier.
@@ -91,6 +95,7 @@ class StepNewMaskFromIndicesParams(StepParams, ParamsSetResultId):
     params_validator=SingleModelParamsValidator(StepNewMaskFromIndicesParams),
     friendly_name="New Mask from Indices",
     step_category=StepClass.UTILITY,
+    generates_resources=(PipelineGeneratedResourceSpec("mask", "New Mask"),),
 )
 def new_mask_from_indices(
     spectral_map: SpectralMap, res_id: str, idxs: list[int], name: str | None, color: ColorType | None = None
@@ -134,6 +139,11 @@ class StepMaskOperationParams(StepParams, ParamsSetResultId):
     params_validator=SingleModelParamsValidator(StepMaskOperationParams),
     friendly_name="Mask Operation",
     step_category=StepClass.UTILITY,
+    required_resources=(
+        PipelineResourceSpec("A", "mask"),
+        PipelineResourceSpec("B", "mask", required=True),
+    ),
+    generates_resources=(PipelineGeneratedResourceSpec("mask", "Mask Operation Result"),),
 )
 def mask_operation(
     spectral_map: SpectralMap,
@@ -185,6 +195,7 @@ class StepMaskThresholdParams(StepParams, ParamsSetResultId, ParamsAcceptRoIX):
     params_validator=SingleModelParamsValidator(StepMaskThresholdParams),
     friendly_name="Create Mask from Thresholded Aggregated Spectral Data",
     step_category=StepClass.UTILITY,
+    generates_resources=(PipelineGeneratedResourceSpec("mask", "Threshold Mask"),),
 )
 def mask_threshold(
     spectral_map: SpectralMap,
@@ -249,6 +260,8 @@ class StepMaskFromImageParams(StepParams, ParamsSetResultId):
     params_validator=SingleModelParamsValidator(StepMaskFromImageParams),
     friendly_name="Create Mask from Thresholded Image",
     step_category=StepClass.UTILITY,
+    required_resources=(PipelineResourceSpec("image_id", "image", required=True),),
+    generates_resources=(PipelineGeneratedResourceSpec("mask", "Image Threshold Mask"),),
 )
 def mask_from_image(
     spectral_map: SpectralMap,
@@ -302,6 +315,8 @@ class StepImportMaskParams(StepParams, ParamsSetResultId):
     params_validator=SingleModelParamsValidator(StepImportMaskParams),
     friendly_name="Import Mask",
     step_category=StepClass.UTILITY,
+    required_resources=(PipelineResourceSpec("mask_path", "file", required=True),),
+    generates_resources=(PipelineGeneratedResourceSpec("mask", "Imported Mask"),),
 )
 def import_mask(spectral_map: SpectralMap, mask_path: str, res_id: str):
     """Import a binary mask from an image file.
@@ -337,6 +352,7 @@ class StepExportMaskAsImageParams(StepParams, ParamsOutputFile):
     params_validator=SingleModelParamsValidator(StepExportMaskAsImageParams),
     friendly_name="Export Mask as Image",
     step_category=StepClass.UTILITY,
+    required_resources=(PipelineResourceSpec("mask", "mask", required=True),),
 )
 def export_mask_as_image(spectral_map: SpectralMap, mask: str, out_file: str, color: ColorType | None = None):
     """Render a mask as a coloured PNG image and export it to a file.
@@ -384,6 +400,7 @@ class StepRefineMaskParams(StepParams):
     params_validator=SingleModelParamsValidator(StepRefineMaskParams),
     friendly_name="Refine Mask",
     step_category=StepClass.UTILITY,
+    required_resources=(PipelineResourceSpec("mask_id", "mask", required=True),),
 )
 def refine_mask(spectral_map: SpectralMap, mask_id: str, morphology_minsize: int | None, erosion: int) -> None:
     """Refine a mask by removing small regions and applying morphological erosion.

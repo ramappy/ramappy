@@ -19,6 +19,8 @@ from ramappy.core.pipeline import (
     ParamsAcceptMask,
     ParamsAcceptRoIX,
     ParamsSetResultId,
+    PipelineGeneratedResourceSpec,
+    PipelineResourceSpec,
     SingleModelParamsValidator,
     StepClass,
     StepParams,
@@ -76,6 +78,16 @@ class StepClusterParams(StepParams, ParamsAcceptMask, ParamsAcceptRoIX, ParamsSe
     params_validator=SingleModelParamsValidator(StepClusterParams),
     friendly_name="Cluster",
     step_category=StepClass.ANALYSIS,
+    required_resources=(PipelineResourceSpec("mask", "mask"),),
+    generates_resources=(
+        PipelineGeneratedResourceSpec(
+            "mask",
+            "Cluster Masks",
+            multiple=True,
+            id_pattern="{res_id}_{index}",
+            count_param="n_clusters",
+        ),
+    ),
 )
 def cluster(
     spectral_map: SpectralMap,

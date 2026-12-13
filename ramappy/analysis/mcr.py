@@ -25,6 +25,8 @@ from ramappy.core.pipeline import (
     ParamsAcceptMask,
     ParamsAcceptRoIX,
     ParamsSetResultId,
+    PipelineGeneratedResourceSpec,
+    PipelineResourceSpec,
     SingleModelParamsValidator,
     StepClass,
     StepParams,
@@ -136,6 +138,19 @@ class StepMCRParams(StepParams, ParamsAcceptMask, ParamsAcceptRoIX, ParamsSetRes
     params_validator=SingleModelParamsValidator(StepMCRParams),
     friendly_name="MCR",
     step_category=StepClass.ANALYSIS,
+    required_resources=(
+        PipelineResourceSpec("mask", "mask"),
+        PipelineResourceSpec("reference_spectra", "spectrum", multiple=True),
+    ),
+    generates_resources=(
+        PipelineGeneratedResourceSpec(
+            "image",
+            "MCR Images",
+            multiple=True,
+            id_pattern="{res_id}_{index}",
+            count_param="n_components",
+        ),
+    ),
 )
 def mcr(
     spectral_map: SpectralMap,
