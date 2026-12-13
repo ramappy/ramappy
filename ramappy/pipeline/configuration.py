@@ -174,46 +174,87 @@ def ensure_runtime_config(config: PipelineConfigLike) -> RuntimePipelineConfig:
     raise TypeError(msg)
 
 
+def _namespace_refs(node: Any, prefix: str) -> Any:
+    """Prefix every local ``$defs`` reference so sub-schemas can be merged without name clashes."""
+    if isinstance(node, dict):
+        return {
+            k: (
+                f"#/$defs/{prefix}.{v.removeprefix('#/$defs/')}"
+                if k == "$ref" and isinstance(v, str)
+                else _namespace_refs(v, prefix)
+            )
+            for k, v in node.items()
+        }
+    if isinstance(node, list):
+        return [_namespace_refs(v, prefix) for v in node]
+    return node
+
+
+def _embed_schema(schema: dict[str, Any], prefix: str, defs: dict[str, Any]) -> dict[str, Any]:
+    """Move *schema*'s ``$defs`` into *defs* under *prefix* and return the rewritten schema."""
+    schema = _namespace_refs(schema, prefix)
+    for name, sub in schema.pop("$defs", {}).items():
+        defs[f"{prefix}.{name}"] = sub
+    return schema
+
+
+def _is_core(func: Callable[..., Any]) -> bool:
+    return func.__module__.split(".")[0] == "ramappy"
+
+
 def batch_config_json_schema(*, include_plugins: bool = True) -> dict[str, Any]:
-    """Generate a JSON Schema (draft 2020-12) for the full batch pipeline configuration.
+    """Return a JSON Schema (draft 2020-12) for batch pipeline configuration files.
 
-    The ``pipeline`` field's item schema is replaced with a ``oneOf`` array listing
-    every registered step, so editors can offer per-step completion for params.
-
-    Args:
-        include_plugins: When *True* (default), all dynamically registered step plugins
-            are included. The parameter is accepted for forward-compatibility — plugins
-            are always discovered via :class:`PipelineStepRegistry`.
+    The schema is built from the registered input formats and pipeline steps.
+    With ``include_plugins=False`` only those defined in the ``ramappy`` package
+    are included, which gives a reproducible schema regardless of installed plugins.
     """
-    base = BatchConfig.model_json_schema()
+    formats = {n: f for n, f in InputFormatRegistry.formats.items() if include_plugins or _is_core(f._read_func)}
+    steps = {n: s for n, s in PipelineStepRegistry.available_steps.items() if include_plugins or _is_core(s.func)}
+    schema = BatchConfig.model_json_schema()
+    defs: dict[str, Any] = schema.setdefault("$defs", {})
+    schema["$schema"] = "https://json-schema.org/draft/2020-12/schema"
+    schema["title"] = "ramappy batch pipeline configuration"
 
-    # Build oneOf entries for every registered step
-    one_of: list[dict[str, Any]] = []
-    for step_name, step in sorted(PipelineStepRegistry.available_steps.items()):
-        try:
-            params_schema = step.params_validator.json_schema()
-        except Exception:
-            params_schema = {"type": "object"}
-        entry: dict[str, Any] = {
+    # Per-format validation of input.format_params
+    input_def = defs["BatchInputConfig"]
+    input_def["allOf"] = [
+        {
+            "if": {"properties": {"format": {"const": name}}, "required": ["format"]},
+            "then": {
+                "properties": {
+                    "format_params": _embed_schema(fmt.format_params_model.model_json_schema(), f"input.{name}", defs)
+                }
+            },
+        }
+        for name, fmt in sorted(formats.items())
+    ]
+    input_def["properties"]["format"] = {
+        "type": "string",
+        "default": "csv",
+        "enum": sorted(formats),
+    }
+
+    # Pipeline steps: one branch per registered step, discriminated by name
+    branches = []
+    for name, step in sorted(steps.items()):
+        params = _embed_schema(step.params_validator.json_schema(), f"step.{name}", defs)
+        branch: dict[str, Any] = {
+            "title": step.friendly_name or name,
             "type": "object",
             "properties": {
-                "name": {"const": step_name},
-                "params": params_schema,
+                "name": {"const": name},
+                "params": params,
                 "enabled": {"type": "boolean", "default": True},
                 "step_id": {"type": "string"},
             },
             "required": ["name"],
         }
-        one_of.append(entry)
-
-    # Patch the pipeline items to reference the step oneOf list
-    pipeline_prop = base.setdefault("properties", {}).setdefault("pipeline", {})
-    pipeline_prop["items"] = {"oneOf": one_of} if one_of else {"type": "object"}
-
-    # Inject the JSON Schema dialect identifier expected by consumers
-    base["$schema"] = "https://json-schema.org/draft/2020-12/schema"
-
-    return base
+        if step.step_category is not None:
+            branch["description"] = f"{step.step_category.value} step"
+        branches.append(branch)
+    schema["properties"]["pipeline"]["items"] = {"oneOf": branches}
+    return schema
 
 
 __all__ = [
@@ -228,3 +269,15 @@ __all__ = [
     "ensure_runtime_config",
     "validate_pipeline",
 ]
+
+
+if __name__ == "__main__":
+    import json
+    import sys
+
+    # Usage: python -m ramappy.pipeline.configuration [OUTPUT_FILE]  (core steps/formats only)
+    text = json.dumps(batch_config_json_schema(include_plugins=False), indent=2, sort_keys=True) + "\n"
+    if len(sys.argv) > 1:
+        Path(sys.argv[1]).write_text(text, encoding="utf-8")
+    else:
+        sys.stdout.write(text)
