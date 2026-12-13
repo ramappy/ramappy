@@ -26,8 +26,8 @@ def inject_outpath(runtime_config: RuntimePipelineConfig, basepath) -> None:
                     out_filename += f"_{step_params.image_id}"
                 out_filename += ".png"
             else:
-                out_filename = step_params.out_file.name
-                sep = "_" if out_filename[0] != "." else ""
+                out_filename = step_params.out_file.name or f"{i}{step.step_name}.png"
+                sep = "_" if out_filename and not out_filename.startswith(".") else ""
             runtime_config.steps[i] = (
                 step,
                 step_params.model_copy(update={"out_file": Path(f"{basepath}{sep}{out_filename}")}),
@@ -48,7 +48,11 @@ def inject_masks(runtime_config: RuntimePipelineConfig, mask_dir, basename) -> N
 
     mask_names = [name for _, name in mask_entries]
     if "substrate" in mask_names and "foreground" in mask_names:
-        seg_steps = [i for i, (step, _) in enumerate(runtime_config.steps) if step.step_name == "cell_segmentation"]
+        seg_steps = [
+            i
+            for i, (step, _) in enumerate(runtime_config.steps)
+            if step.step_name in {"cell_segmentation", "identify_substrate"}
+        ]
         for i in reversed(seg_steps):
             del runtime_config.steps[i]
 
@@ -99,7 +103,7 @@ def main():
     with Path(args.config_file).open(encoding="utf-8") as f:
         raw_config = yaml.safe_load(f)
 
-    if not raw_config.get("pipeline"):
+    if not raw_config.get("pipeline") and not raw_config.get("steps"):
         raise ValueError("No steps defined in the pipeline")
 
     batch_config = BatchConfig.model_validate(raw_config)
@@ -114,10 +118,12 @@ def main():
             src_files.extend(Path(args.src_files[0]).glob(f"*.{fe}"))
     else:
         src_files = [Path(f) for f in args.src_files]
+    if not src_files:
+        raise ValueError("No input files found")
 
     output = Path(args.dest_filedir)
     output.mkdir(parents=True, exist_ok=True)
-    output_cfg = runtime_config.output or {}
+    output_cfg = dict(runtime_config.output or {})
     out_file_format = output_cfg.pop("format", "csv")
     out_file_ext = {"feather": ".feather", "parquet": ".parquet"}.get(out_file_format, ".csv")
     out_filename = (
