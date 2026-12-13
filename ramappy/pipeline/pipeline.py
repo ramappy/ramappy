@@ -61,7 +61,7 @@ class Pipeline:
         data = {
             "input_format": self.input_format,
             "input_params": self.input_params,
-            "steps": [s.model_dump(mode="json") for s in self.steps],
+            "pipeline": [s.model_dump(mode="json") for s in self.steps],
         }
         res = yaml.safe_dump(data, allow_unicode=True, default_flow_style=False)
         if path:
@@ -73,7 +73,10 @@ class Pipeline:
         """Load from YAML."""
         content = Path(path).read_text(encoding="utf-8")
         data = yaml.safe_load(content)
-        steps = [ProcessingStepConfig.model_validate(s) for s in data.get("steps", [])]
+        step_data = data.get("pipeline")
+        if step_data is None:
+            step_data = data.get("steps", [])
+        steps = [ProcessingStepConfig.model_validate(s) for s in step_data]
         return cls(input_format=data.get("input_format"), input_params=data.get("input_params"), steps=steps)
 
     @classmethod

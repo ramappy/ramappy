@@ -118,7 +118,7 @@ class ZarrProjectStore:
             {
                 "input_format": pipeline.input_format,
                 "input_params": pipeline.input_params,
-                "steps": [s.model_dump() for s in pipeline.steps],
+                "pipeline": [s.model_dump() for s in pipeline.steps],
             }
             if pipeline
             else {}

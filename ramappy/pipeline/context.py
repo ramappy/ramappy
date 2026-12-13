@@ -104,13 +104,87 @@ def persistence_middleware(ctx: StepContext, next_step: Callable[[StepContext], 
     return result
 
 
+# (resource type, StepResult/SpectralMap collection attribute, also used as the plural in result keys)
+_RESULT_COLLECTIONS: tuple[tuple[str, str], ...] = (
+    ("image", "images"),
+    ("mask", "masks"),
+    ("spectrum", "spectra"),
+)
+
+
+def _param_value(params: Any, key: str) -> Any:
+    if params is None:
+        return None
+    return params.get(key) if isinstance(params, dict) else getattr(params, key, None)
+
+
+def _resource_name(data: Any, collection: str, resource_id: str) -> str:
+    resource = getattr(data, collection, {}).get(resource_id)
+    return str(getattr(resource, "name", None) or resource_id)
+
+
+def _build_step_results(ctx: StepContext) -> dict[str, Any]:
+    """Summarise what a step produced, so the history can be replayed and inspected.
+
+    Besides the raw values a step stored in its results, this records the primary result
+    identifier (``id``/``res_id``), the newly created images, masks and spectra
+    (``new_<plural>``, ``<type>_id`` and ``generated_<plural>``), and a flat
+    ``generated_resources`` list of ``{"type", "id", "name"}`` entries.
+    """
+    results: dict[str, Any] = dict(ctx.results or {})
+    if ctx.changes and ctx.changes.results:
+        results.update(ctx.changes.results)
+
+    params = ctx.step_config.params
+    primary_id = _param_value(params, "res_id")
+    if primary_id is None:
+        primary_id = _param_value(params, "id")
+    if primary_id is not None:
+        results.setdefault("id", str(primary_id))
+        results.setdefault("res_id", str(primary_id))
+
+    generated: list[dict[str, str]] = []
+    if ctx.changes:
+        for resource_type, collection in _RESULT_COLLECTIONS:
+            delta = getattr(ctx.changes, collection, None)
+            new_ids = [str(x) for x in delta.get("new", ())] if delta else []
+            if not new_ids:
+                continue
+            results.setdefault(f"new_{collection}", new_ids)
+            results.setdefault(f"{resource_type}_id", new_ids[0])
+            results.setdefault("id", new_ids[0])
+            results.setdefault("res_id", new_ids[0])
+            entries = [{"id": rid, "name": _resource_name(ctx.data, collection, rid)} for rid in new_ids]
+            results[f"generated_{collection}"] = entries
+            generated.extend({"type": resource_type, **entry} for entry in entries)
+        if ctx.changes.modified_data:
+            results.setdefault("modified_data", True)
+
+    # A step may overwrite an existing resource in place (no "new" entry): still report it.
+    if not generated and (rid := results.get("id")):
+        for resource_type, collection in _RESULT_COLLECTIONS:
+            if rid in getattr(ctx.data, collection, {}):
+                entry = {"id": rid, "name": _resource_name(ctx.data, collection, rid)}
+                results[f"generated_{collection}"] = [entry]
+                generated.append({"type": resource_type, **entry})
+                break
+
+    if generated:
+        results["generated_resources"] = generated
+    return results
+
+
 def history_middleware(ctx: StepContext, next_step: Callable[[StepContext], Any]) -> Any:
     """Appends the step to the SpectralMap's history log."""
     result = next_step(ctx)
 
     # Update config with captured changes before appending
     ctx.step_config.changes = ctx.changes
-    ctx.step_config.results = ctx.changes.results
+    results = _build_step_results(ctx)
+    ctx.step_config.results = results
+    if ctx.changes:
+        ctx.changes.results = results
+
     ctx.data.history.append(ctx.step_config)
 
     return result

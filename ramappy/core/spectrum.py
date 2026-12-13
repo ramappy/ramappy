@@ -222,7 +222,7 @@ class Spectrum:
                         input_config=input_data.get("format_params"),
                     )
                 parsed_steps: list[ProcessingStepConfig | dict] = []
-                for step in history.get("steps", []):
+                for step in history.get("pipeline", history.get("steps", [])):
                     if not isinstance(step, dict):
                         continue
                     try:

@@ -1,7 +1,7 @@
 import numpy as np
 
 from ramappy.core import SpectralMap
-from ramappy.core.pipeline import ProcessingStepConfig
+from ramappy.core.pipeline import HistoryLog, ProcessingStepConfig
 from ramappy.pipeline.pipeline import Pipeline
 
 
@@ -38,6 +38,32 @@ def test_pipeline_serialization(tmp_path):
     assert len(loaded.steps) == 1
     assert loaded.steps[0].name == "math_operation"
     assert loaded.steps[0].params.B == 2.0
+    assert "pipeline:" in yaml_path.read_text()
+
+
+def test_history_log_uses_pipeline_key_and_reads_legacy_steps():
+    step = {
+        "step_id": "legacy",
+        "name": "math_operation",
+        "params": {"B": 2.0},
+    }
+    legacy = HistoryLog.model_validate({"steps": [step]})
+    serialized = legacy.gen_pipeline("dict")
+    assert "steps" not in serialized
+    assert len(serialized["pipeline"]) == 1
+
+    current = HistoryLog.model_validate(serialized)
+    assert current.steps[0].step_id == "legacy"
+
+
+def test_pipeline_from_yaml_accepts_legacy_steps(tmp_path):
+    legacy_path = tmp_path / "legacy.yaml"
+    legacy_path.write_text(
+        "input_format: null\ninput_params: null\nsteps:\n  - name: math_operation\n    params: {B: 1.0}\n"
+    )
+
+    loaded = Pipeline.from_yaml(legacy_path)
+    assert len(loaded.steps) == 1
 
 
 def test_pipeline_serialization_uses_safe_yaml_for_array_parameters(tmp_path):

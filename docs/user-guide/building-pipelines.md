@@ -33,7 +33,7 @@ pipeline.run(hsi)  # modifies hsi in place
 :::{tab-item} YAML
 ```yaml
 # pipeline.yaml
-steps:
+pipeline:
   - name: crop_spectral
     params: {roi_x: [600, 1800]}
   - name: correct_baseline

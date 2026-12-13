@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 from ramappy.core.pipeline import PipelineStep, PipelineStepRegistry, StepParams
 from ramappy.io.core import InputFormat, InputFormatRegistry, IOParams
@@ -96,11 +96,15 @@ class BatchGeneralConfig(BaseModel):
 
 class BatchConfig(BaseModel):
     input: BatchInputConfig
-    pipeline: list[dict[str, Any]] = Field(default_factory=list)
+    pipeline: list[dict[str, Any]] = Field(
+        default_factory=list,
+        validation_alias=AliasChoices("pipeline", "steps"),
+        serialization_alias="pipeline",
+    )
     output: BatchOutputConfig | None = None
     general: BatchGeneralConfig = Field(default_factory=BatchGeneralConfig)
 
-    model_config = ConfigDict(extra="allow")
+    model_config = ConfigDict(extra="allow", populate_by_name=True)
 
     def build_runtime_config(
         self,
@@ -170,6 +174,48 @@ def ensure_runtime_config(config: PipelineConfigLike) -> RuntimePipelineConfig:
     raise TypeError(msg)
 
 
+def batch_config_json_schema(*, include_plugins: bool = True) -> dict[str, Any]:
+    """Generate a JSON Schema (draft 2020-12) for the full batch pipeline configuration.
+
+    The ``pipeline`` field's item schema is replaced with a ``oneOf`` array listing
+    every registered step, so editors can offer per-step completion for params.
+
+    Args:
+        include_plugins: When *True* (default), all dynamically registered step plugins
+            are included. The parameter is accepted for forward-compatibility — plugins
+            are always discovered via :class:`PipelineStepRegistry`.
+    """
+    base = BatchConfig.model_json_schema()
+
+    # Build oneOf entries for every registered step
+    one_of: list[dict[str, Any]] = []
+    for step_name, step in sorted(PipelineStepRegistry.available_steps.items()):
+        try:
+            params_schema = step.params_validator.json_schema()
+        except Exception:
+            params_schema = {"type": "object"}
+        entry: dict[str, Any] = {
+            "type": "object",
+            "properties": {
+                "name": {"const": step_name},
+                "params": params_schema,
+                "enabled": {"type": "boolean", "default": True},
+                "step_id": {"type": "string"},
+            },
+            "required": ["name"],
+        }
+        one_of.append(entry)
+
+    # Patch the pipeline items to reference the step oneOf list
+    pipeline_prop = base.setdefault("properties", {}).setdefault("pipeline", {})
+    pipeline_prop["items"] = {"oneOf": one_of} if one_of else {"type": "object"}
+
+    # Inject the JSON Schema dialect identifier expected by consumers
+    base["$schema"] = "https://json-schema.org/draft/2020-12/schema"
+
+    return base
+
+
 __all__ = [
     "BatchConfig",
     "BatchGeneralConfig",
@@ -178,6 +224,7 @@ __all__ = [
     "PipelineConfigLike",
     "RuntimeGeneralConfig",
     "RuntimePipelineConfig",
+    "batch_config_json_schema",
     "ensure_runtime_config",
     "validate_pipeline",
 ]
